@@ -1,6 +1,6 @@
 # 02: Create a User from the command line and sign in
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** A person who administers the API sets up a fresh database, creates a User with `npm run user:create -- <username>` and signs in to the running API with curl. This ticket adds the command-line tool on top of the user-creation module, makes `db:migrate` work when the database folder does not exist, and documents first setup in the README.
 
