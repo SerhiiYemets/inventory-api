@@ -37,11 +37,52 @@ The `dev` and `start` scripts load `.env` if it exists.
 | `npm run typecheck`    | Type-check the code                 |
 | `npm run db:generate`  | Generate migrations from the schema |
 | `npm run db:migrate`   | Apply migrations                    |
+| `npm run user:create`  | Create a User                       |
 
-### Migration limitations
+### Migrations
 
-- `db:generate` and `db:migrate` do not load `.env`. They use `DATABASE_PATH` from the shell environment, or `./data/inventory.db` by default.
-- `db:migrate` fails if the parent folder of the database file does not exist. Start the server once, or create the folder manually.
+- `db:generate` and `db:migrate` load `.env` through drizzle-kit. A `DATABASE_PATH` set in the shell takes precedence over `.env`.
+- `db:migrate` creates the parent folder of the database file if it does not exist.
+- The server does not apply migrations on startup. Run `npm run db:migrate` after setup and after each schema change.
+
+## First setup
+
+```sh
+npm install
+cp .env.example .env
+npm run db:migrate
+npm run user:create -- ivan
+npm run dev
+```
+
+## Users
+
+There is no public registration. Create a User from the command line:
+
+```sh
+npm run user:create -- <username>
+```
+
+- The command asks for the password twice, with hidden input. It works only in an interactive terminal.
+- Username: 3–32 characters `a-z`, `0-9`, `.`, `_`, `-`. Leading and trailing spaces are removed, and the value is lowercased.
+- Password: 12–128 characters.
+- The command loads `.env` like the `dev` and `start` scripts, so it uses the same database as the server.
+- On success, it prints the `id` and `username` of the new User. On error, it exits with code 1.
+
+## Sign in
+
+```sh
+curl -i -c cookies.txt \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"ivan","password":"<password>"}' \
+  http://localhost:3000/auth/login
+```
+
+- `200 {"id":1,"username":"ivan"}`: the API sets the `__Host-session` cookie. `-c cookies.txt` saves it. Send it with later requests with `-b cookies.txt`.
+- `401 {"error":"invalid_credentials"}`: wrong username or password.
+- `400 {"error":"invalid_request"}`: the body is not JSON with string fields `username` and `password`.
+
+The cookie has the `Secure` attribute. curl stores it and sends it back for `http://localhost`. On other hosts, use HTTPS.
 
 ## Health check
 

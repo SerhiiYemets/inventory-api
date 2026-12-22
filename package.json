@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "user:create": "tsx --env-file-if-exists=.env src/users/create-user-cli.ts"
   },
   "dependencies": {
     "better-sqlite3": "13.2.0",
