@@ -31,18 +31,29 @@ export function readSessionToken(
   return undefined;
 }
 
-export function createSession(db: Database, userId: number) {
+export function createSession(
+  db: Database,
+  userId: number,
+  previousToken?: string,
+) {
   const token = randomBytes(TOKEN_BYTES).toString("base64url");
   const createdAt = Date.now();
   const expiresAt = createdAt + SESSION_LIFETIME_MS;
-  db.insert(sessions)
-    .values({
-      tokenHash: hashSessionToken(token),
-      userId,
-      createdAt,
-      expiresAt,
-    })
-    .run();
+  db.transaction((tx) => {
+    if (previousToken !== undefined) {
+      tx.delete(sessions)
+        .where(eq(sessions.tokenHash, hashSessionToken(previousToken)))
+        .run();
+    }
+    tx.insert(sessions)
+      .values({
+        tokenHash: hashSessionToken(token),
+        userId,
+        createdAt,
+        expiresAt,
+      })
+      .run();
+  });
   return { token, expiresAt };
 }
 

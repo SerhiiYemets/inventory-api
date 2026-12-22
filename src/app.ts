@@ -76,7 +76,11 @@ export function createApp({
       return;
     }
 
-    const session = createSession(db, user.id);
+    const session = createSession(
+      db,
+      user.id,
+      readSessionToken(req.headers.cookie),
+    );
     res.cookie(SESSION_COOKIE_NAME, session.token, {
       ...SESSION_COOKIE_OPTIONS,
       maxAge: SESSION_LIFETIME_MS,
