@@ -1,6 +1,6 @@
 # 03: Authenticated requests, default protection and the current User
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** A signed-in User calls `GET /auth/me` with the session cookie and sees their `id` and `username`. Every route except `GET /health` and `POST /auth/login` requires a valid session, including routes added later and unknown paths. Sessions expire exactly 7 days after creation, and an expired session is deleted when a request finds it.
 
