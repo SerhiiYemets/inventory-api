@@ -1,12 +1,29 @@
-import { sql } from "drizzle-orm";
-import express from "express";
+import { eq, sql } from "drizzle-orm";
+import express, { type ErrorRequestHandler } from "express";
+import {
+  DEFAULT_SCRYPT_PARAMS,
+  hashPassword,
+  verifyPassword,
+  type ScryptParams,
+} from "./auth/password.js";
+import {
+  createSession,
+  SESSION_COOKIE_NAME,
+  SESSION_LIFETIME_MS,
+} from "./auth/session.js";
 import type { Database } from "./db/client.js";
+import { users } from "./db/schema.js";
+import { normalizeUsername } from "./users/create-user.js";
 
 export interface AppDependencies {
   db: Database;
+  scryptParams?: ScryptParams;
 }
 
-export function createApp({ db }: AppDependencies) {
+export function createApp({
+  db,
+  scryptParams = DEFAULT_SCRYPT_PARAMS,
+}: AppDependencies) {
   const app = express();
 
   app.get("/health", (_req, res) => {
@@ -18,6 +35,62 @@ export function createApp({ db }: AppDependencies) {
     }
     res.status(200).json({ status: "ok" });
   });
+
+  app.post("/auth/login", express.json(), async (req, res) => {
+    const body: unknown = req.body;
+    if (
+      typeof body !== "object" ||
+      body === null ||
+      !("username" in body) ||
+      !("password" in body) ||
+      typeof body.username !== "string" ||
+      typeof body.password !== "string"
+    ) {
+      res.status(400).json({ error: "invalid_request" });
+      return;
+    }
+
+    const user = db
+      .select()
+      .from(users)
+      .where(eq(users.username, normalizeUsername(body.username)))
+      .get();
+
+    if (!user) {
+      await hashPassword(body.password, scryptParams);
+      res.status(401).json({ error: "invalid_credentials" });
+      return;
+    }
+    if (!(await verifyPassword(body.password, user.passwordHash))) {
+      res.status(401).json({ error: "invalid_credentials" });
+      return;
+    }
+
+    const session = createSession(db, user.id);
+    res.cookie(SESSION_COOKIE_NAME, session.token, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/",
+      maxAge: SESSION_LIFETIME_MS,
+    });
+    res.status(200).json({ id: user.id, username: user.username });
+  });
+
+  const handleError: ErrorRequestHandler = (error, _req, res, next) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    const status: unknown = error?.status;
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      res.status(status).json({ error: "invalid_request" });
+      return;
+    }
+    console.error(error);
+    res.status(500).json({ error: "internal_error" });
+  };
+  app.use(handleError);
 
   return app;
 }
