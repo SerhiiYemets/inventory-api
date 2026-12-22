@@ -46,6 +46,12 @@ export function createSession(db: Database, userId: number) {
   return { token, expiresAt };
 }
 
+export function deleteSession(db: Database, token: string) {
+  db.delete(sessions)
+    .where(eq(sessions.tokenHash, hashSessionToken(token)))
+    .run();
+}
+
 export function findSessionUser(db: Database, token: string) {
   const tokenHash = hashSessionToken(token);
   const row = db

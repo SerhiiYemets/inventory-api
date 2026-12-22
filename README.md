@@ -99,6 +99,15 @@ curl -i -b cookies.txt http://localhost:3000/auth/me
 - `200 {"id":1,"username":"ivan"}`: the User of the current session.
 - `401 {"error":"unauthorized"}`: the cookie is missing, or the session is unknown or expired.
 
+### Sign out
+
+```sh
+curl -i -X POST -b cookies.txt -c cookies.txt http://localhost:3000/auth/logout
+```
+
+- `204`: the API deletes the current session and clears the `__Host-session` cookie. The old token stops working. Other sessions of the same User stay valid.
+- `401 {"error":"unauthorized"}`: the cookie is missing, or the session is unknown or expired.
+
 ## Health check
 
 ```sh

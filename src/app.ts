@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import express, { type ErrorRequestHandler } from "express";
+import express, { type CookieOptions, type ErrorRequestHandler } from "express";
 import {
   DEFAULT_SCRYPT_PARAMS,
   hashPassword,
@@ -8,6 +8,7 @@ import {
 } from "./auth/password.js";
 import {
   createSession,
+  deleteSession,
   findSessionUser,
   readSessionToken,
   SESSION_COOKIE_NAME,
@@ -16,6 +17,13 @@ import {
 import type { Database } from "./db/client.js";
 import { users } from "./db/schema.js";
 import { normalizeUsername } from "./users/create-user.js";
+
+const SESSION_COOKIE_OPTIONS: CookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "strict",
+  path: "/",
+};
 
 export interface AppDependencies {
   db: Database;
@@ -70,10 +78,7 @@ export function createApp({
 
     const session = createSession(db, user.id);
     res.cookie(SESSION_COOKIE_NAME, session.token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "strict",
-      path: "/",
+      ...SESSION_COOKIE_OPTIONS,
       maxAge: SESSION_LIFETIME_MS,
     });
     res.status(200).json({ id: user.id, username: user.username });
@@ -93,6 +98,18 @@ export function createApp({
   app.get("/auth/me", (_req, res) => {
     const { id, username } = res.locals.user;
     res.status(200).json({ id, username });
+  });
+
+  app.post("/auth/logout", (req, res) => {
+    const token = readSessionToken(req.headers.cookie);
+    if (token !== undefined) {
+      deleteSession(db, token);
+    }
+    res.cookie(SESSION_COOKIE_NAME, "", {
+      ...SESSION_COOKIE_OPTIONS,
+      maxAge: 0,
+    });
+    res.status(204).end();
   });
 
   const handleError: ErrorRequestHandler = (error, _req, res, next) => {
