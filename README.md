@@ -84,6 +84,21 @@ curl -i -c cookies.txt \
 
 The cookie has the `Secure` attribute. curl stores it and sends it back for `http://localhost`. On other hosts, use HTTPS.
 
+## Authentication
+
+- Public endpoints: `GET /health` and `POST /auth/login`.
+- Every other request, including a request to a path that has no route, requires the `__Host-session` cookie with a valid session. Without it, the API returns `401 {"error":"unauthorized"}`.
+- A session expires exactly 7 days after sign-in. Use does not extend it.
+
+### Current User
+
+```sh
+curl -i -b cookies.txt http://localhost:3000/auth/me
+```
+
+- `200 {"id":1,"username":"ivan"}`: the User of the current session.
+- `401 {"error":"unauthorized"}`: the cookie is missing, or the session is unknown or expired.
+
 ## Health check
 
 ```sh

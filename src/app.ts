@@ -8,6 +8,8 @@ import {
 } from "./auth/password.js";
 import {
   createSession,
+  findSessionUser,
+  readSessionToken,
   SESSION_COOKIE_NAME,
   SESSION_LIFETIME_MS,
 } from "./auth/session.js";
@@ -75,6 +77,22 @@ export function createApp({
       maxAge: SESSION_LIFETIME_MS,
     });
     res.status(200).json({ id: user.id, username: user.username });
+  });
+
+  app.use((req, res, next) => {
+    const token = readSessionToken(req.headers.cookie);
+    const user = token === undefined ? null : findSessionUser(db, token);
+    if (!user) {
+      res.status(401).json({ error: "unauthorized" });
+      return;
+    }
+    res.locals.user = user;
+    next();
+  });
+
+  app.get("/auth/me", (_req, res) => {
+    const { id, username } = res.locals.user;
+    res.status(200).json({ id, username });
   });
 
   const handleError: ErrorRequestHandler = (error, _req, res, next) => {
