@@ -1,6 +1,6 @@
 # 01: Sign in with username and password
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** A User signs in with `POST /auth/login` and gets a session cookie. This is the first tracer bullet through every layer: the `users` and `sessions` tables and their migration, scrypt password hashing as decided in ADR 0002, the shared user-creation module, the session token, the cookie and the sign-in endpoint. Automated tests create Users through the user-creation module. The command-line tool, session validation on other routes, sign-out and session replacement are in later tickets.
 
