@@ -1,6 +1,6 @@
 # 05: Replace the session on a new sign-in
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** When a User who already has a valid session cookie signs in again with correct credentials, the previous session is deleted and the new one is created in one database transaction. A failed sign-in keeps the current session.
 
