@@ -1,6 +1,6 @@
 # 04: Sign out
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** A signed-in User calls `POST /auth/logout`. The current session is deleted, the cookie is cleared, and the old token stops working. Other sessions of the same User keep working.
 
