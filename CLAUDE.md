@@ -4,6 +4,10 @@
 
 Issues and specs are tracked as local markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
 
+### Completed specs
+
+Do not read completed specs (`Status: done`) or their tickets unless I ask, or the current task depends on or changes behavior they define.
+
 ### Triage labels
 
 The five default triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), recorded as a `Status:` line in each issue file. See `docs/agents/triage-labels.md`.
