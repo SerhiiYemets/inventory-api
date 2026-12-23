@@ -27,7 +27,11 @@ import {
   recordWriteOff,
   type RecordMovementResult,
 } from "./movements/movements.js";
-import { createProduct, getProduct } from "./products/products.js";
+import {
+  changeProduct,
+  createProduct,
+  getProduct,
+} from "./products/products.js";
 import { normalizeUsername } from "./users/create-user.js";
 
 const SESSION_COOKIE_OPTIONS: CookieOptions = {
@@ -40,6 +44,7 @@ const SESSION_COOKIE_OPTIONS: CookieOptions = {
 const PRODUCT_ERROR_STATUS = {
   invalid_request: 400,
   product_not_found: 404,
+  unit_locked: 409,
   sku_taken: 409,
 } as const;
 
@@ -168,6 +173,17 @@ export function createApp({
 
   app.get("/products/:id", (req, res) => {
     const result = getProduct(db, req.params.id);
+    if (!result.ok) {
+      res
+        .status(PRODUCT_ERROR_STATUS[result.error])
+        .json({ error: result.error });
+      return;
+    }
+    res.status(200).json(result.product);
+  });
+
+  app.patch("/products/:id", express.json(), (req, res) => {
+    const result = changeProduct(db, req.params.id, req.body);
     if (!result.ok) {
       res
         .status(PRODUCT_ERROR_STATUS[result.error])

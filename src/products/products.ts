@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { isUniqueViolation } from "../db/errors.js";
-import { products } from "../db/schema.js";
+import { movements, products } from "../db/schema.js";
 
 export type Product = typeof products.$inferSelect;
 
@@ -12,6 +12,14 @@ export type CreateProductResult =
 export type GetProductResult =
   | { ok: true; product: Product }
   | { ok: false; error: "invalid_request" | "product_not_found" };
+
+export type ChangeProductResult =
+  | { ok: true; product: Product }
+  | {
+      ok: false;
+      error:
+        "invalid_request" | "product_not_found" | "unit_locked" | "sku_taken";
+    };
 
 const ID_PATTERN = /^[1-9][0-9]*$/;
 const SKU_PATTERN = /^[A-Za-z0-9._/-]{1,64}$/;
@@ -81,4 +89,69 @@ export function getProduct(db: Database, idText: string): GetProductResult {
   return product
     ? { ok: true, product }
     : { ok: false, error: "product_not_found" };
+}
+
+export function changeProduct(
+  db: Database,
+  idText: string,
+  input: unknown,
+): ChangeProductResult {
+  const id = parseId(idText);
+  if (id === undefined || typeof input !== "object" || input === null) {
+    return { ok: false, error: "invalid_request" };
+  }
+  const changes: Partial<Omit<Product, "id">> = {};
+  if ("sku" in input) {
+    changes.sku = parseSku(input.sku);
+  }
+  if ("name" in input) {
+    changes.name = parseName(input.name);
+  }
+  if ("unit" in input) {
+    changes.unit = parseUnit(input.unit);
+  }
+  const values = Object.values(changes);
+  if (values.length === 0 || values.some((value) => value === undefined)) {
+    return { ok: false, error: "invalid_request" };
+  }
+
+  try {
+    return db.transaction(
+      (tx): ChangeProductResult => {
+        const current = tx
+          .select()
+          .from(products)
+          .where(eq(products.id, id))
+          .get();
+        if (!current) {
+          return { ok: false, error: "product_not_found" };
+        }
+        if (changes.unit !== undefined && changes.unit !== current.unit) {
+          const movement = tx
+            .select({ id: movements.id })
+            .from(movements)
+            .where(eq(movements.productId, id))
+            .limit(1)
+            .get();
+          if (movement) {
+            return { ok: false, error: "unit_locked" };
+          }
+        }
+
+        const product = tx
+          .update(products)
+          .set(changes)
+          .where(eq(products.id, id))
+          .returning()
+          .get();
+        return { ok: true, product };
+      },
+      { behavior: "immediate" },
+    );
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return { ok: false, error: "sku_taken" };
+    }
+    throw error;
+  }
 }

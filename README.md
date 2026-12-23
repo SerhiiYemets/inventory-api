@@ -110,7 +110,7 @@ curl -i -X POST -b cookies.txt -c cookies.txt http://localhost:3000/auth/logout
 
 ## Products
 
-Both endpoints require a session. Without it, they return `401 {"error":"unauthorized"}`.
+All three endpoints require a session. Without it, they return `401 {"error":"unauthorized"}`.
 
 ### Create a Product
 
@@ -141,6 +141,29 @@ curl -i -b cookies.txt http://localhost:3000/products/1
 - `200 {"id":1,"sku":"A-1","name":"Flour","unit":"kg"}`: the Product.
 - `400 {"error":"invalid_request"}`: the id is not a positive integer without a sign or leading zeros, or it is larger than 9007199254740991.
 - `404 {"error":"product_not_found"}`: there is no Product with this id.
+
+### Change a Product
+
+```sh
+curl -i -X PATCH -b cookies.txt \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Rye flour","sku":"a-2"}' \
+  http://localhost:3000/products/1
+```
+
+- `200 {"id":1,"sku":"A-2","name":"Rye flour","unit":"kg"}`: the changed Product.
+- `400 {"error":"invalid_request"}`: the id is invalid, the body is not a JSON object, it has none of the fields `sku`, `name`, and `unit`, or one of these fields is invalid.
+- `404 {"error":"product_not_found"}`: there is no Product with this id.
+- `409 {"error":"unit_locked"}`: the Unit of Measure would change, but the Product has Movements.
+- `409 {"error":"sku_taken"}`: another Product has this SKU.
+- `413 {"error":"invalid_request"}`: the body is larger than 100 KB.
+- `500 {"error":"internal_error"}`: an unexpected failure. This includes a wait of more than 5 seconds for the write lock of the database. Nothing is changed.
+
+Send any subset of `sku`, `name`, and `unit`. They follow the same rules as for a new Product. A field with `null` is invalid. Unknown fields are ignored. A change applies all fields or none.
+
+- `sku` and `name` can always change. A Product can be sent its own SKU.
+- `unit` can change only while the Product has no Movements. A Stock Balance of `0` does not unlock it. The current `unit` is always accepted.
+- If both `unit_locked` and `sku_taken` apply, the response is `unit_locked`.
 
 ## Receipts
 
