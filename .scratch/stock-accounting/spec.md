@@ -1,6 +1,6 @@
 # Spec: Stock accounting
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 
