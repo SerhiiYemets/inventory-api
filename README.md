@@ -157,7 +157,6 @@ curl -i -X PATCH -b cookies.txt \
 - `409 {"error":"unit_locked"}`: the Unit of Measure would change, but the Product has Movements.
 - `409 {"error":"sku_taken"}`: another Product has this SKU.
 - `413 {"error":"invalid_request"}`: the body is larger than 100 KB.
-- `500 {"error":"internal_error"}`: an unexpected failure. This includes a wait of more than 5 seconds for the write lock of the database. Nothing is changed.
 
 Send any subset of `sku`, `name`, and `unit`. They follow the same rules as for a new Product. A field with `null` is invalid. Unknown fields are ignored. A change applies all fields or none.
 
@@ -207,7 +206,6 @@ curl -i -b cookies.txt \
 - `404 {"error":"product_not_found"}`: there is no Product with this id.
 - `409 {"error":"insufficient_stock","stockBalance":1.5}`: the quantity is larger than the Stock Balance. `stockBalance` is the current Stock Balance. Nothing is recorded.
 - `413 {"error":"invalid_request"}`: the body is larger than 100 KB.
-- `500 {"error":"internal_error"}`: an unexpected failure. This includes a wait of more than 5 seconds for the write lock of the database. Nothing is recorded.
 
 `quantity` and `comment` follow the same rules as for a Receipt. A Write-off of the full Stock Balance is accepted, and the Stock Balance becomes `0`.
 
@@ -249,6 +247,10 @@ curl -i -b cookies.txt http://localhost:3000/stock-balances
 - `200 {"stockBalances":[{"productId":1,"sku":"A-1","name":"Flour","unit":"kg","stockBalance":1.5}]}`: the Stock Balances of all Products.
 
 The list includes Products with a Stock Balance of `0`. It is sorted by SKU in character order, so `A-10` comes before `A-2`. Without Products, the list is empty.
+
+## Write lock timeout
+
+A request that creates or changes a Product, or records a Receipt or a Write-off, waits up to 5 seconds for the write lock of the database. After that, the API returns `500 {"error":"internal_error"}`, and nothing is recorded or changed. Any other unexpected failure gives the same response.
 
 ## Health check
 
