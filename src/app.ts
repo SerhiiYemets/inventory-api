@@ -16,6 +16,7 @@ import {
 } from "./auth/session.js";
 import type { Database } from "./db/client.js";
 import { users } from "./db/schema.js";
+import { listStockBalances, recordReceipt } from "./movements/movements.js";
 import { createProduct, getProduct } from "./products/products.js";
 import { normalizeUsername } from "./users/create-user.js";
 
@@ -30,6 +31,12 @@ const PRODUCT_ERROR_STATUS = {
   invalid_request: 400,
   product_not_found: 404,
   sku_taken: 409,
+} as const;
+
+const MOVEMENT_ERROR_STATUS = {
+  invalid_request: 400,
+  product_not_found: 404,
+  stock_balance_limit_exceeded: 409,
 } as const;
 
 export interface AppDependencies {
@@ -143,6 +150,21 @@ export function createApp({
       return;
     }
     res.status(200).json(result.product);
+  });
+
+  app.post("/products/:id/receipts", express.json(), (req, res) => {
+    const result = recordReceipt(db, res.locals.user, req.params.id, req.body);
+    if (!result.ok) {
+      res
+        .status(MOVEMENT_ERROR_STATUS[result.error])
+        .json({ error: result.error });
+      return;
+    }
+    res.status(201).json(result.movement);
+  });
+
+  app.get("/stock-balances", (_req, res) => {
+    res.status(200).json({ stockBalances: listStockBalances(db) });
   });
 
   const handleError: ErrorRequestHandler = (error, _req, res, next) => {

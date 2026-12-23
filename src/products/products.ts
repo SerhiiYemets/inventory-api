@@ -17,7 +17,7 @@ const ID_PATTERN = /^[1-9][0-9]*$/;
 const SKU_PATTERN = /^[A-Za-z0-9._/-]{1,64}$/;
 const NAME_MAX_LENGTH = 200;
 
-function parseId(text: string): number | undefined {
+export function parseId(text: string): number | undefined {
   const id = Number(text);
   return ID_PATTERN.test(text) && Number.isSafeInteger(id) ? id : undefined;
 }
