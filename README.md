@@ -108,6 +108,40 @@ curl -i -X POST -b cookies.txt -c cookies.txt http://localhost:3000/auth/logout
 - `204`: the API deletes the current session and clears the `__Host-session` cookie. The old token stops working. Other sessions of the same User stay valid.
 - `401 {"error":"unauthorized"}`: the cookie is missing, or the session is unknown or expired.
 
+## Products
+
+Both endpoints require a session. Without it, they return `401 {"error":"unauthorized"}`.
+
+### Create a Product
+
+```sh
+curl -i -b cookies.txt \
+  -H 'Content-Type: application/json' \
+  -d '{"sku":"a-1","name":"Flour","unit":"kg"}' \
+  http://localhost:3000/products
+```
+
+- `201 {"id":1,"sku":"A-1","name":"Flour","unit":"kg"}`: the new Product.
+- `400 {"error":"invalid_request"}`: the body is not a JSON object, or a field is missing or invalid.
+- `409 {"error":"sku_taken"}`: another Product has this SKU.
+- `413 {"error":"invalid_request"}`: the body is larger than 100 KB.
+
+All three fields are required strings. Unknown fields are ignored.
+
+- `sku`: 1–64 characters `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`, `/`. Leading and trailing whitespace is removed, and the value is converted to upper case, so `ab-1` and `AB-1` are the same SKU.
+- `name`: 1–200 characters in any language. Leading and trailing whitespace is removed. Names do not have to be unique.
+- `unit`: the Unit of Measure, exactly one of `pcs`, `kg`, `m`, `l`.
+
+### Get a Product
+
+```sh
+curl -i -b cookies.txt http://localhost:3000/products/1
+```
+
+- `200 {"id":1,"sku":"A-1","name":"Flour","unit":"kg"}`: the Product.
+- `400 {"error":"invalid_request"}`: the id is not a positive integer without a sign or leading zeros, or it is larger than 9007199254740991.
+- `404 {"error":"product_not_found"}`: there is no Product with this id.
+
 ## Health check
 
 ```sh

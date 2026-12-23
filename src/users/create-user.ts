@@ -1,5 +1,6 @@
 import { hashPassword, type ScryptParams } from "../auth/password.js";
 import type { Database } from "../db/client.js";
+import { isUniqueViolation } from "../db/errors.js";
 import { users } from "../db/schema.js";
 
 export interface NewUser {
@@ -20,17 +21,6 @@ const PASSWORD_MAX_LENGTH = 128;
 
 export function normalizeUsername(username: string): string {
   return username.trim().toLowerCase();
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  let current: unknown = error;
-  while (current instanceof Error) {
-    if ((current as { code?: unknown }).code === "SQLITE_CONSTRAINT_UNIQUE") {
-      return true;
-    }
-    current = current.cause;
-  }
-  return false;
 }
 
 export async function createUser(

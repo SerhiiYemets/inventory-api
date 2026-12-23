@@ -16,6 +16,7 @@ import {
 } from "./auth/session.js";
 import type { Database } from "./db/client.js";
 import { users } from "./db/schema.js";
+import { createProduct, getProduct } from "./products/products.js";
 import { normalizeUsername } from "./users/create-user.js";
 
 const SESSION_COOKIE_OPTIONS: CookieOptions = {
@@ -24,6 +25,12 @@ const SESSION_COOKIE_OPTIONS: CookieOptions = {
   sameSite: "strict",
   path: "/",
 };
+
+const PRODUCT_ERROR_STATUS = {
+  invalid_request: 400,
+  product_not_found: 404,
+  sku_taken: 409,
+} as const;
 
 export interface AppDependencies {
   db: Database;
@@ -114,6 +121,28 @@ export function createApp({
       maxAge: 0,
     });
     res.status(204).end();
+  });
+
+  app.post("/products", express.json(), (req, res) => {
+    const result = createProduct(db, req.body);
+    if (!result.ok) {
+      res
+        .status(PRODUCT_ERROR_STATUS[result.error])
+        .json({ error: result.error });
+      return;
+    }
+    res.status(201).json(result.product);
+  });
+
+  app.get("/products/:id", (req, res) => {
+    const result = getProduct(db, req.params.id);
+    if (!result.ok) {
+      res
+        .status(PRODUCT_ERROR_STATUS[result.error])
+        .json({ error: result.error });
+      return;
+    }
+    res.status(200).json(result.product);
   });
 
   const handleError: ErrorRequestHandler = (error, _req, res, next) => {
