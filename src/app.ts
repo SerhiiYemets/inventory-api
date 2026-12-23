@@ -21,6 +21,7 @@ import {
 import type { Database } from "./db/client.js";
 import { users } from "./db/schema.js";
 import {
+  listMovements,
   listStockBalances,
   recordReceipt,
   recordWriteOff,
@@ -188,6 +189,19 @@ export function createApp({
       res,
       recordWriteOff(db, res.locals.user, req.params.id, req.body),
     );
+  });
+
+  app.get("/products/:id/movements", (req, res) => {
+    const result = listMovements(db, req.params.id, req.query);
+    if (!result.ok) {
+      res
+        .status(MOVEMENT_ERROR_STATUS[result.error])
+        .json({ error: result.error });
+      return;
+    }
+    res
+      .status(200)
+      .json({ movements: result.movements, nextBefore: result.nextBefore });
   });
 
   app.get("/stock-balances", (_req, res) => {

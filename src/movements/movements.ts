@@ -1,7 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { movements, products } from "../db/schema.js";
-import { parseId } from "../products/products.js";
+import { movements, products, users } from "../db/schema.js";
+import { getProduct, parseId } from "../products/products.js";
 import { fromThousandths, parseQuantity, suitsUnit } from "./quantity.js";
 
 const stockBalanceThousandths = sql<number>`COALESCE(SUM(CASE ${movements.type} WHEN 'receipt' THEN ${movements.quantity} ELSE -${movements.quantity} END), 0)`;
@@ -32,7 +32,13 @@ export type RecordMovementResult =
     }
   | { ok: false; error: "insufficient_stock"; stockBalance: number };
 
+export type ListMovementsResult =
+  | { ok: true; movements: Movement[]; nextBefore: number | null }
+  | { ok: false; error: "invalid_request" | "product_not_found" };
+
 const COMMENT_MAX_LENGTH = 500;
+const HISTORY_DEFAULT_LIMIT = 50;
+const HISTORY_MAX_LIMIT = 200;
 const MAX_STOCK_BALANCE_THOUSANDTHS = 1_000_000_000_000;
 
 function parseComment(value: unknown): string | null | undefined {
@@ -47,6 +53,21 @@ function parseComment(value: unknown): string | null | undefined {
     return undefined;
   }
   return trimmed === "" ? null : trimmed;
+}
+
+function toMovement(
+  row: typeof movements.$inferSelect,
+  user: MovementAuthor,
+): Movement {
+  return {
+    id: row.id,
+    productId: row.productId,
+    type: row.type,
+    quantity: fromThousandths(row.quantity),
+    comment: row.comment,
+    user: { id: user.id, username: user.username },
+    createdAt: new Date(row.createdAt).toISOString(),
+  };
 }
 
 function recordMovement(
@@ -117,18 +138,7 @@ function recordMovement(
         })
         .returning()
         .get();
-      return {
-        ok: true,
-        movement: {
-          id: row.id,
-          productId: row.productId,
-          type: row.type,
-          quantity: fromThousandths(row.quantity),
-          comment: row.comment,
-          user: { id: user.id, username: user.username },
-          createdAt: new Date(row.createdAt).toISOString(),
-        },
-      };
+      return { ok: true, movement: toMovement(row, user) };
     },
     { behavior: "immediate" },
   );
@@ -150,6 +160,62 @@ export function recordWriteOff(
   input: unknown,
 ): RecordMovementResult {
   return recordMovement(db, user, "write_off", productIdText, input);
+}
+
+function parseLimit(value: unknown): number | undefined {
+  if (value === undefined) {
+    return HISTORY_DEFAULT_LIMIT;
+  }
+  const limit = typeof value === "string" ? parseId(value) : undefined;
+  return limit !== undefined && limit <= HISTORY_MAX_LIMIT ? limit : undefined;
+}
+
+function parseBefore(value: unknown): number | null | undefined {
+  if (value === undefined) {
+    return null;
+  }
+  return typeof value === "string" ? parseId(value) : undefined;
+}
+
+export function listMovements(
+  db: Database,
+  productIdText: string,
+  query: { limit?: unknown; before?: unknown },
+): ListMovementsResult {
+  const limit = parseLimit(query.limit);
+  const before = parseBefore(query.before);
+  if (limit === undefined || before === undefined) {
+    return { ok: false, error: "invalid_request" };
+  }
+  const found = getProduct(db, productIdText);
+  if (!found.ok) {
+    return found;
+  }
+
+  const rows = db
+    .select({
+      movement: movements,
+      user: { id: users.id, username: users.username },
+    })
+    .from(movements)
+    .innerJoin(users, eq(movements.userId, users.id))
+    .where(
+      and(
+        eq(movements.productId, found.product.id),
+        before === null ? undefined : lt(movements.id, before),
+      ),
+    )
+    .orderBy(desc(movements.id))
+    .limit(limit + 1)
+    .all();
+  const page = rows
+    .slice(0, limit)
+    .map((row) => toMovement(row.movement, row.user));
+  return {
+    ok: true,
+    movements: page,
+    nextBefore: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
+  };
 }
 
 export function listStockBalances(db: Database) {

@@ -188,6 +188,33 @@ curl -i -b cookies.txt \
 
 `quantity` and `comment` follow the same rules as for a Receipt. A Write-off of the full Stock Balance is accepted, and the Stock Balance becomes `0`.
 
+## History of Movements
+
+The history shows the Receipts and Write-offs of one Product, newest first. The endpoint requires a session. Without it, it returns `401 {"error":"unauthorized"}`.
+
+```sh
+curl -i -b cookies.txt 'http://localhost:3000/products/1/movements?limit=1'
+```
+
+- `200 {"movements":[{"id":2,"productId":1,"type":"write_off","quantity":0.5,"comment":"Sale","user":{"id":1,"username":"ivan"},"createdAt":"2026-12-23T11:00:00.000Z"}],"nextBefore":2}`: a part of the history. `quantity` is always positive. `user` is the User who recorded the Movement.
+- `400 {"error":"invalid_request"}`: the id, `limit`, or `before` is invalid.
+- `404 {"error":"product_not_found"}`: there is no Product with this id.
+
+Both parameters are optional. An empty or repeated value is invalid. Unknown parameters are ignored.
+
+- `limit`: the maximum number of Movements in the response, an integer from 1 to 200 without a sign or leading zeros. The default is 50.
+- `before`: a positive integer without a sign or leading zeros, at most 9007199254740991. The response contains only Movements with a smaller id. It does not have to be the id of an existing Movement.
+
+Movements are sorted by id in descending order, not by time. A Product without Movements gives `{"movements":[],"nextBefore":null}`.
+
+If there are older Movements, `nextBefore` is the id of the last Movement in the response. Send it as `before` to read the next part:
+
+```sh
+curl -i -b cookies.txt 'http://localhost:3000/products/1/movements?limit=1&before=2'
+```
+
+If `nextBefore` is `null`, there are no older Movements. Movements recorded between requests do not change the older parts. To see the new Movements, read again without `before`.
+
 ## Stock Balances
 
 The endpoint requires a session. Without it, it returns `401 {"error":"unauthorized"}`.
