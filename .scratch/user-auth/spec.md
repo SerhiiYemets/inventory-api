@@ -157,13 +157,14 @@ Passwords are stored only as scrypt hashes (see ADR 0002).
 ### What makes a good test
 
 - Tests check external behavior: HTTP status codes, response bodies, `Set-Cookie` headers and the result of following requests. They do not check internal functions, middleware order or SQL.
-- Each test uses a fresh in-memory database.
+- Each test uses a fresh in-memory database. The command-line tool tests use a fresh temporary database file instead, because the tool runs in a separate process.
 
 ### Agreed testing seams
 
 1. **HTTP seam: the app factory with supertest.** Tests build the app with an in-memory database and reduced scrypt parameters, and send real HTTP requests through supertest. This is the existing seam used by the health check tests. It covers sign-in, sign-out, the current-User endpoint, cookie attributes, session replacement, error responses and default protection.
 2. **User creation seam: the shared user-creation module.** Tests call it directly with an in-memory database and reduced scrypt parameters. It covers username and password validation, username normalization, taken usernames, and that the password is not stored in plain text. HTTP tests use the same module to create Users before they sign in.
 3. **Time seam: Vitest fake `Date`.** Tests fake only `Date` (`vi.useFakeTimers({ toFake: ["Date"] })`) and move the clock with `vi.setSystemTime` to check the 7-day expiry. Timers and the scrypt thread pool keep working. No clock dependency is added to the code.
+4. **Command-line seam: the tool in a child process.** Tests run `user:create` in a child process, type the password on standard input, and check the exit code, the output and the created User. Terminal mode is simulated: a test-only preload sets `isTTY` and records `setRawMode` calls. These tests do not check the behavior of a real terminal.
 
 ### Behaviors to cover
 
@@ -178,10 +179,11 @@ Passwords are stored only as scrypt hashes (see ADR 0002).
 - A successful sign-in with an existing valid session invalidates the old token. A failed sign-in keeps it valid.
 - A session works just before 7 days and is rejected at 7 days.
 - An expired session is deleted from the database after a request finds it. The test checks the `sessions` table directly through the test database. This is the only check of database state in the HTTP tests, because the deletion has no other external effect.
+- Command-line tool: success, the ADR 0002 scrypt parameters, mismatched passwords, taken username, invalid input, missing tables, wrong arguments, Backspace, Ctrl+C at both prompts, refusal without an interactive terminal, and `.env` loading through `npm run user:create`.
 
 ### Manual checks
 
-- The command-line tool in a real terminal: hidden input, password confirmation, terminal restore after success, error and Ctrl+C, refusal without an interactive terminal, `.env` loading, missing-tables hint.
+- The command-line tool in a real terminal: hidden input, password confirmation, terminal restore after success, error and Ctrl+C, refusal without an interactive terminal, `.env` loading, missing-tables hint. The automated tests only simulate the terminal, so hidden input and terminal restore in a real terminal are checked only here.
 - The `Secure` session cookie with curl against the server on localhost: whether curl stores and sends it back.
 - `db:migrate` with a temporary `DATABASE_PATH` whose parent folder does not exist.
 
