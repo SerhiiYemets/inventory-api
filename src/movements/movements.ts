@@ -21,7 +21,7 @@ export interface Movement {
   createdAt: string;
 }
 
-export type RecordReceiptResult =
+export type RecordMovementResult =
   | { ok: true; movement: Movement }
   | {
       ok: false;
@@ -29,7 +29,8 @@ export type RecordReceiptResult =
         | "invalid_request"
         | "product_not_found"
         | "stock_balance_limit_exceeded";
-    };
+    }
+  | { ok: false; error: "insufficient_stock"; stockBalance: number };
 
 const COMMENT_MAX_LENGTH = 500;
 const MAX_STOCK_BALANCE_THOUSANDTHS = 1_000_000_000_000;
@@ -48,12 +49,13 @@ function parseComment(value: unknown): string | null | undefined {
   return trimmed === "" ? null : trimmed;
 }
 
-export function recordReceipt(
+function recordMovement(
   db: Database,
   user: MovementAuthor,
+  type: Movement["type"],
   productIdText: string,
   input: unknown,
-): RecordReceiptResult {
+): RecordMovementResult {
   const productId = parseId(productIdText);
   if (productId === undefined || typeof input !== "object" || input === null) {
     return { ok: false, error: "invalid_request" };
@@ -67,7 +69,7 @@ export function recordReceipt(
   }
 
   return db.transaction(
-    (tx): RecordReceiptResult => {
+    (tx): RecordMovementResult => {
       const product = tx
         .select()
         .from(products)
@@ -88,9 +90,17 @@ export function recordReceipt(
       if (!balance) {
         throw new Error("The Stock Balance query returned no row");
       }
+      if (type === "write_off" && quantityThousandths > balance.thousandths) {
+        return {
+          ok: false,
+          error: "insufficient_stock",
+          stockBalance: fromThousandths(balance.thousandths),
+        };
+      }
       if (
+        type === "receipt" &&
         balance.thousandths + quantityThousandths >
-        MAX_STOCK_BALANCE_THOUSANDTHS
+          MAX_STOCK_BALANCE_THOUSANDTHS
       ) {
         return { ok: false, error: "stock_balance_limit_exceeded" };
       }
@@ -99,7 +109,7 @@ export function recordReceipt(
         .insert(movements)
         .values({
           productId,
-          type: "receipt",
+          type,
           quantity: quantityThousandths,
           comment,
           userId: user.id,
@@ -122,6 +132,24 @@ export function recordReceipt(
     },
     { behavior: "immediate" },
   );
+}
+
+export function recordReceipt(
+  db: Database,
+  user: MovementAuthor,
+  productIdText: string,
+  input: unknown,
+): RecordMovementResult {
+  return recordMovement(db, user, "receipt", productIdText, input);
+}
+
+export function recordWriteOff(
+  db: Database,
+  user: MovementAuthor,
+  productIdText: string,
+  input: unknown,
+): RecordMovementResult {
+  return recordMovement(db, user, "write_off", productIdText, input);
 }
 
 export function listStockBalances(db: Database) {

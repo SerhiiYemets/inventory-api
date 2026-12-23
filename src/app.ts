@@ -1,5 +1,9 @@
 import { eq, sql } from "drizzle-orm";
-import express, { type CookieOptions, type ErrorRequestHandler } from "express";
+import express, {
+  type CookieOptions,
+  type ErrorRequestHandler,
+  type Response,
+} from "express";
 import {
   DEFAULT_SCRYPT_PARAMS,
   hashPassword,
@@ -16,7 +20,12 @@ import {
 } from "./auth/session.js";
 import type { Database } from "./db/client.js";
 import { users } from "./db/schema.js";
-import { listStockBalances, recordReceipt } from "./movements/movements.js";
+import {
+  listStockBalances,
+  recordReceipt,
+  recordWriteOff,
+  type RecordMovementResult,
+} from "./movements/movements.js";
 import { createProduct, getProduct } from "./products/products.js";
 import { normalizeUsername } from "./users/create-user.js";
 
@@ -36,8 +45,23 @@ const PRODUCT_ERROR_STATUS = {
 const MOVEMENT_ERROR_STATUS = {
   invalid_request: 400,
   product_not_found: 404,
+  insufficient_stock: 409,
   stock_balance_limit_exceeded: 409,
 } as const;
+
+function sendMovementResult(res: Response, result: RecordMovementResult) {
+  if (!result.ok) {
+    res
+      .status(MOVEMENT_ERROR_STATUS[result.error])
+      .json(
+        result.error === "insufficient_stock"
+          ? { error: result.error, stockBalance: result.stockBalance }
+          : { error: result.error },
+      );
+    return;
+  }
+  res.status(201).json(result.movement);
+}
 
 export interface AppDependencies {
   db: Database;
@@ -153,14 +177,17 @@ export function createApp({
   });
 
   app.post("/products/:id/receipts", express.json(), (req, res) => {
-    const result = recordReceipt(db, res.locals.user, req.params.id, req.body);
-    if (!result.ok) {
-      res
-        .status(MOVEMENT_ERROR_STATUS[result.error])
-        .json({ error: result.error });
-      return;
-    }
-    res.status(201).json(result.movement);
+    sendMovementResult(
+      res,
+      recordReceipt(db, res.locals.user, req.params.id, req.body),
+    );
+  });
+
+  app.post("/products/:id/write-offs", express.json(), (req, res) => {
+    sendMovementResult(
+      res,
+      recordWriteOff(db, res.locals.user, req.params.id, req.body),
+    );
   });
 
   app.get("/stock-balances", (_req, res) => {

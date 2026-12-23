@@ -4,8 +4,13 @@ import { openDatabase } from "../../src/db/client.js";
 
 export const TEST_SCRYPT_PARAMS: ScryptParams = { N: 2 ** 10, r: 8, p: 1 };
 
-export function openTestDatabase() {
-  const db = openDatabase(":memory:");
-  migrate(db, { migrationsFolder: "./drizzle" });
+export function openTestDatabase(path = ":memory:") {
+  const db = openDatabase(path);
+  try {
+    migrate(db, { migrationsFolder: "./drizzle" });
+  } catch (error) {
+    db.$client.close();
+    throw error;
+  }
   return db;
 }

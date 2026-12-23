@@ -166,6 +166,28 @@ Unknown fields are ignored, including an author, a time, or a type.
 - `quantity`: required, a number greater than 0 and at most 1,000,000, with at most three decimal places. For `pcs`, it must be whole. The API does not round an invalid quantity.
 - `comment`: optional, a string of at most 500 characters, or `null`. Leading and trailing whitespace is removed. An empty comment becomes `null`.
 
+## Write-offs
+
+A Write-off records that a quantity of a Product left the warehouse for any reason, including a sale, damage, or a correction. It is permanent. The endpoint requires a session. Without it, it returns `401 {"error":"unauthorized"}`.
+
+### Record a Write-off
+
+```sh
+curl -i -b cookies.txt \
+  -H 'Content-Type: application/json' \
+  -d '{"quantity":0.5,"comment":"Sale"}' \
+  http://localhost:3000/products/1/write-offs
+```
+
+- `201 {"id":2,"productId":1,"type":"write_off","quantity":0.5,"comment":"Sale","user":{"id":1,"username":"ivan"},"createdAt":"2026-12-23T11:00:00.000Z"}`: the new Write-off. `quantity` is positive. `user` is the User of the session, and `createdAt` is the server time in UTC.
+- `400 {"error":"invalid_request"}`: the id is invalid, the body is not a JSON object, a field is missing or invalid, or the quantity is not whole for a Product in `pcs`.
+- `404 {"error":"product_not_found"}`: there is no Product with this id.
+- `409 {"error":"insufficient_stock","stockBalance":1.5}`: the quantity is larger than the Stock Balance. `stockBalance` is the current Stock Balance. Nothing is recorded.
+- `413 {"error":"invalid_request"}`: the body is larger than 100 KB.
+- `500 {"error":"internal_error"}`: an unexpected failure. This includes a wait of more than 5 seconds for the write lock of the database. Nothing is recorded.
+
+`quantity` and `comment` follow the same rules as for a Receipt. A Write-off of the full Stock Balance is accepted, and the Stock Balance becomes `0`.
+
 ## Stock Balances
 
 The endpoint requires a session. Without it, it returns `401 {"error":"unauthorized"}`.
